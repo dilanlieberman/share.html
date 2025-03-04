@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Share Referral Code</title>
+    <script>
+        document.addEventListener("DOMContentLoaded", function() {
+            const urlParams = new URLSearchParams(window.location.search);
+            const referralCode = urlParams.get("code") || "NO-CODE";
+            const appLink = urlParams.get("link") || "https://yourapp.adalo.com";
+
+            if (navigator.share) {
+                navigator.share({
+                    title: "Join Me!",
+                    text: `Hey! Use my referral code: ${referralCode} to sign up and earn rewards! Click here: ${appLink}`,
+                    url: appLink
+                }).then(() => {
+                    window.close(); // Automatically close the page after sharing
+                }).catch((error) => console.log("Sharing failed", error));
+            } else {
+                document.body.innerHTML = "<p>Sharing is not supported on this device. Please copy and share manually.</p>";
+            }
+        });
+    </script>
+</head>
+<body>
+</body>
+</html>
