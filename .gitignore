@@ -1,5 +1,6 @@
 node_modules/
 test/.artifacts/
+.shots/
 .env
 .env.local
 .vercel
