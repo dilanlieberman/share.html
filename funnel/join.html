@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Join the Zing community</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    background: #0a0a0b;
+    color: #f4f4f5;
+    font: 400 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  main { width: 100%; max-width: 380px; }
+  h1 { margin: 0 0 12px; font-size: 27px; line-height: 1.2; letter-spacing: -0.02em; }
+  p { margin: 0 0 20px; color: #a1a1aa; }
+  .btn {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    width: 100%;
+    padding: 16px;
+    border: 0;
+    border-radius: 12px;
+    background: #5865f2;
+    color: #fff;
+    font: inherit;
+    font-weight: 600;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn--ghost { background: #1c1c1f; color: #f4f4f5; border: 1px solid #2e2e33; }
+  .note { margin: 16px 0 0; font-size: 13.5px; color: #71717a; }
+  .steps { margin: 0 0 20px; padding-left: 20px; color: #a1a1aa; }
+  .steps li { margin-bottom: 8px; }
+  kbd {
+    padding: 1px 6px;
+    border: 1px solid #3f3f46;
+    border-radius: 5px;
+    background: #1c1c1f;
+    font: inherit;
+    font-size: 13px;
+  }
+  .error {
+    margin: 0 0 20px;
+    padding: 12px 14px;
+    border: 1px solid #7f1d1d;
+    border-radius: 10px;
+    background: #1f1315;
+    color: #fca5a5;
+    font-size: 14px;
+  }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <div id="error" class="error" hidden></div>
+
+  <!-- Normal browser: OAuth works, so go straight for the one-tap join. -->
+  <section id="direct" hidden>
+    <h1>Join the founders' room</h1>
+    <p>One tap. We'll add you to the Discord automatically — no invite code, no forms.</p>
+    <a id="continue" class="btn" href="#">Continue with Discord</a>
+    <p class="note">We request your Discord name and email so we can save your spot on the Zing waitlist.</p>
+  </section>
+
+  <!-- In-app browser: OAuth is unreliable and sessions aren't shared, so get
+       them out to the real browser before we ask them to authorize anything. -->
+  <section id="escape" hidden>
+    <h1>Open this in your browser</h1>
+    <p>Instagram's built-in browser can't complete the Discord sign-in. It takes two seconds to escape:</p>
+    <ol id="escape-steps" class="steps"></ol>
+    <a id="escape-btn" class="btn" href="#" hidden>Open in Chrome</a>
+    <button id="copy" class="btn btn--ghost" type="button">Copy link instead</button>
+    <p class="note" id="copy-note" hidden>Link copied — paste it into Safari or Chrome.</p>
+  </section>
+</main>
+
+<script>
+(function () {
+  var ua = navigator.userAgent || '';
+
+  var isInstagram = /Instagram/i.test(ua);
+  var isFacebook  = /FBAN|FBAV|FB_IAB/i.test(ua);
+  var isTikTok    = /BytedanceWebview|musical_ly|Trill/i.test(ua);
+  var isEmbedded  = isInstagram || isFacebook || isTikTok;
+
+  var isAndroid = /Android/i.test(ua);
+  var isIOS     = /iPhone|iPad|iPod/i.test(ua) ||
+                  (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+
+  var params = new URLSearchParams(location.search);
+
+  // Only forward attribution we recognise, so the redirect can't be used to
+  // smuggle arbitrary junk into the OAuth state.
+  var safe = /^[A-Za-z0-9_-]{1,32}$/;
+  var forward = new URLSearchParams();
+  ['ref', 'src'].forEach(function (key) {
+    var value = params.get(key);
+    if (value && safe.test(value)) forward.set(key, value);
+  });
+
+  var messages = {
+    denied: 'You cancelled the Discord authorisation. Tap below to try again.',
+    bad_state: 'That link expired. Tap below to start again.',
+    missing_code: 'Discord did not send us back a login. Tap below to retry.',
+    guild_join_failed: "We couldn't add you to the server. Try again, or DM us on Instagram.",
+    unknown: 'Something went wrong. Tap below to try again.'
+  };
+
+  var errorCode = params.get('error');
+  if (errorCode) {
+    var box = document.getElementById('error');
+    box.textContent = messages[errorCode] || messages.unknown;
+    box.hidden = false;
+  }
+
+  document.body.dataset.mode = isEmbedded ? 'embedded' : 'direct';
+
+  if (!isEmbedded) {
+    var query = forward.toString();
+    document.getElementById('continue').href = '/api/discord/start' + (query ? '?' + query : '');
+    document.getElementById('direct').hidden = false;
+    return;
+  }
+
+  // --- In-app browser path ---------------------------------------------
+  var steps = document.getElementById('escape-steps');
+  var instructions = isIOS
+    ? ['Tap the <kbd>•••</kbd> menu in the top right.', 'Choose <b>Open in external browser</b>.']
+    : ['Tap the <kbd>⋮</kbd> menu in the top right.', 'Choose <b>Open in browser</b>.'];
+  instructions.forEach(function (text) {
+    var li = document.createElement('li');
+    li.innerHTML = text;
+    steps.appendChild(li);
+  });
+
+  // Android honours intent:// URLs, so it gets a real one-tap escape.
+  // iOS has no programmatic equivalent — the instructions above are the path.
+  if (isAndroid) {
+    var target = location.host + location.pathname + location.search;
+    var btn = document.getElementById('escape-btn');
+    btn.href = 'intent://' + target + '#Intent;scheme=https;package=com.android.chrome;end';
+    btn.hidden = false;
+  }
+
+  document.getElementById('copy').addEventListener('click', function () {
+    var url = location.href;
+    var done = function () { document.getElementById('copy-note').hidden = false; };
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(url).then(done, done);
+    } else {
+      // Older in-app webviews reject the async clipboard API.
+      var field = document.createElement('textarea');
+      field.value = url;
+      field.setAttribute('readonly', '');
+      field.style.position = 'fixed';
+      field.style.opacity = '0';
+      document.body.appendChild(field);
+      field.select();
+      try { document.execCommand('copy'); } catch (e) {}
+      document.body.removeChild(field);
+      done();
+    }
+  });
+
+  document.getElementById('escape').hidden = false;
+})();
+</script>
+</body>
+</html>
